@@ -10,6 +10,7 @@ namespace Soenneker.Extensions.MethodInfo;
 /// </summary>
 public static class MethodInfoExtension
 {
+    private static readonly ConditionalWeakTable<System.Reflection.MethodInfo, string> _memberNames = new();
     private static readonly ConditionalWeakTable<System.Reflection.MethodInfo, string> _signatureCache = new();
 
     /// <summary>
@@ -158,26 +159,15 @@ public static class MethodInfoExtension
         if (methodInfo is null)
             return string.Empty;
 
-        string name = methodInfo.Name;
-
         if (!methodInfo.IsSpecialName)
-            return name;
+            return methodInfo.Name;
 
-        ReadOnlySpan<char> span = name.AsSpan();
-
-        if (span.StartsWith("get_".AsSpan(), StringComparison.Ordinal) || span.StartsWith("set_".AsSpan(), StringComparison.Ordinal) ||
-            span.StartsWith("add_".AsSpan(), StringComparison.Ordinal))
+        return _memberNames.GetValue(methodInfo, static method =>
         {
-            return span.Length > 4 ? new string(span[4..]) : name;
-        }
-
-        if (span.StartsWith("remove_".AsSpan(), StringComparison.Ordinal))
-        {
-            return span.Length > 7 ? new string(span[7..]) : name;
-        }
-
-        int underscoreIndex = span.IndexOf('_');
-        return (uint)underscoreIndex < (uint)(span.Length - 1) ? new string(span[(underscoreIndex + 1)..]) : name;
+            string name = method.Name;
+            int separator = name.IndexOf('_');
+            return separator >= 0 && separator < name.Length - 1 ? name[(separator + 1)..] : name;
+        });
     }
 
     private readonly record struct SignatureState(string Access, string Modifiers, string ReturnType, string MethodName, ParameterInfo[] Parameters);
